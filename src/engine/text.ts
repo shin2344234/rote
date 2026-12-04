@@ -46,3 +46,22 @@ export function storedDate(input: string): string {
   if (!year) return input.trim();
   return month ? `${year}-${month}` : year;
 }
+
+// A resume that gives only years must not wipe months the profile already has. A month carries over
+// when the employer or school and the year are the same. Two roles there can share a year, so the
+// same title wins, and months that still disagree are left out.
+export function keepMonths<T extends { start: string; end: string }>(fresh: T[], saved: T[], name: (entry: T) => string, title: (entry: T) => string): T[] {
+  const sameName = (a: string, b: string) => Boolean(a && b) && (a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `));
+  return fresh.map((entry) => {
+    const places = saved.filter((old) => sameName(normalize(name(old)), normalize(name(entry))));
+    const withMonth = (side: 'start' | 'end'): string => {
+      const { year, month } = readDate(entry[side]);
+      if (!year || month) return entry[side];
+      const dated = places.filter((old) => readDate(old[side]).year === year && readDate(old[side]).month);
+      const sameTitle = dated.filter((old) => normalize(title(old)) === normalize(title(entry)));
+      const months = new Set((sameTitle.length ? sameTitle : dated).map((old) => storedDate(old[side])));
+      return months.size === 1 ? [...months][0] : entry[side];
+    };
+    return { ...entry, start: withMonth('start'), end: withMonth('end') };
+  });
+}

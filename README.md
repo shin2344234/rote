@@ -52,7 +52,7 @@ The registration depends on the folder Rote loads from, so run the script or the
 
 Click the toolbar icon to open the side panel, then Profile and logs. Add a PDF, DOCX or TXT resume, correct the parsed data, fill in the answers a resume can't provide, and click Save profile.
 
-After updating the extension, click Reparse next to a saved resume to run the new parser on the stored file. The result loads into the form and overwrites what the parser finds, including your edits to those fields. Nothing is saved until you click Save profile. A field the new parser no longer finds keeps its saved value.
+After updating the extension, click Reparse next to a saved resume to run the new parser on the stored file. The result loads into the form and overwrites what the parser finds, including your edits to those fields. Nothing is saved until you click Save profile. A field the new parser no longer finds keeps its saved value. If the resume gives only years, Rote keeps the months already saved for the same employer or school and year, or takes them from your other saved resumes. Scan page does the same for a profile that has only years, and saves the months it finds.
 
 On an application page, click Scan page, then Fill form. Green means it's confident. Amber means double-check it. The panel lists what's left for you to do. On multi-step forms, scan again on each step.
 

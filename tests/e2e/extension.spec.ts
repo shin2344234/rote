@@ -40,11 +40,11 @@ async function makePdf(file: string) {
   writeFileSync(file, await pdf.save());
 }
 
-async function makeDocx(file: string) {
+async function makeDocx(file: string, lines = LINES) {
   const zip = new JSZip();
   zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  const body = LINES.filter(Boolean).map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('');
+  const body = lines.filter(Boolean).map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('');
   zip.file('word/document.xml', `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`);
   writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
 }
@@ -1483,4 +1483,40 @@ test('fills from the profile picked in the panel, each with its own resume', asy
   await options.close();
   await target.close();
   await panel.close();
+});
+
+test('takes months a resume leaves out from another stored resume', async ({ shared: context, extensionId }) => {
+  const years = path.join(WORK, 'years-only.docx');
+  await makeDocx(years, LINES.map((line) => line.replace(/(Jan|Mar|Dec) (?=20)/g, '')));
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  const start = page.locator('[data-section="Work history"] .entry').first().locator('input').nth(3);
+  await expect(start).not.toHaveValue('');
+  await page.setInputFiles('#upload', years);
+  await expect(page.locator('#parse-result')).toContainText('Parsed years-only.docx');
+  await start.fill('2021');
+  await start.blur();
+  await page.locator('#resumes .list-row', { hasText: 'years-only.docx' }).getByRole('button', { name: 'Reparse' }).click();
+  await expect(page.locator('#parse-result')).toContainText('The months came from jordan-avery');
+  await expect(start).toHaveValue('2021-01');
+
+  // A profile saved with only years gets its months from the stored resumes when a page is scanned.
+  await start.fill('2021');
+  await start.blur();
+  await page.click('#save');
+  await expect(page.locator('#save-status')).toHaveText('Saved');
+  const { target, panel } = await openPanelFor(context, extensionId, `${BASE}/workday-experience.html`);
+  // An earlier fill left the year on the page and the month blank.
+  const from = target.locator('.date').first();
+  await from.locator('[data-automation-id="dateSectionYear-display"]').evaluate((box) => { box.textContent = '2021'; });
+  await panel.click('#scan');
+  await expect(panel.locator('#status')).toContainText('Rote added the months from');
+  await panel.click('#fill');
+  await expect(from.locator('[data-automation-id="dateSectionMonth-display"]')).toHaveText('01');
+  await expect(from.locator('[data-automation-id="dateSectionYear-display"]')).toHaveText('2021');
+  await page.reload();
+  await expect(start).toHaveValue('2021-01');
+  await target.close();
+  await panel.close();
+  await page.close();
 });

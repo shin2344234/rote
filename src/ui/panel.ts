@@ -11,6 +11,7 @@ import { createLogger, errorData, newRunId, stripUrl } from '../shared/log';
 import type { ClaudeSettings, ContentRequest, FillItem, FillResult, PlanRow, ProfileInfo, ScannedField, StoredResume } from '../shared/types';
 import { isNewer, latestVersion } from '../shared/version';
 import { byId, h } from './dom';
+import { completeProfileMonths } from './months';
 
 let runId = '';
 const log = createLogger('panel', () => runId);
@@ -145,6 +146,9 @@ async function scan(): Promise<void> {
   edits = [];
   await loadProfiles();
   await loadResumes();
+  // Forms such as Workday require a month, and a profile made from a years-only resume has none.
+  const monthsFrom = await completeProfileMonths(profileInfo?.id);
+  if (monthsFrom.length) setNotice(`Your profile had only years for some dates. Rote added the months from ${monthsFrom.join(' and ')}.`);
   await scanFrames();
   if (!fields.length) setNotice('No form fields found. If this is a multi-step form, open the step with fields and scan again.');
 }

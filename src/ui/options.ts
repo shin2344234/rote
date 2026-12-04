@@ -12,6 +12,7 @@ import type { ClaudeMode, ClaudeSettings, EducationEntry, ParsedResume, Profile,
 import { extractText } from '../parser/extract';
 import { parseResumeText } from '../parser/parse';
 import { byId, h } from './dom';
+import { mergeMonths, monthsFromResumes } from './months';
 
 let runId: string | undefined;
 const log = createLogger('options', () => runId);
@@ -134,12 +135,17 @@ async function saveProfile(event: Event): Promise<void> {
   log.info('profile.saved', { fields: Object.keys(draft.fields).length, work: draft.work.length, education: draft.education.length, skills: draft.skills.length });
 }
 
-function applyParsed(parsed: ParsedResume): void {
+async function applyParsed(parsed: ParsedResume): Promise<void> {
+  const target = editingId;
+  // Months already in the profile win over months from another resume.
+  const { work, education, from } = await monthsFromResumes(mergeMonths(parsed.profile, draft));
+  if (editingId !== target) throw new Error('you switched profiles while it was being read.');
+  for (const name of from) parsed.warnings.push(`This resume gives only years for some dates. The months came from ${name}.`);
   draft = {
     ...draft,
     fields: { ...draft.fields, ...parsed.profile.fields },
-    work: parsed.profile.work.length ? parsed.profile.work : draft.work,
-    education: parsed.profile.education.length ? parsed.profile.education : draft.education,
+    work: work.length ? work : draft.work,
+    education: education.length ? education : draft.education,
     skills: parsed.profile.skills.length ? parsed.profile.skills : draft.skills,
   };
   dirty = true;
@@ -156,7 +162,7 @@ function renderParseReport(name: string, parsed: ParsedResume, applied: boolean)
     ...parsed.warnings.map((warning) => h('div', { class: 'note' }, warning)),
     applied
       ? h('div', { class: 'note' }, 'Loaded into the form below. Check it, then click Save profile.')
-      : h('button', { type: 'button', style: 'margin-top:6px', click: (event: Event) => { applyParsed(parsed); (event.target as HTMLButtonElement).disabled = true; } }, 'Replace profile data with this resume'),
+      : h('button', { type: 'button', style: 'margin-top:6px', click: async (event: Event) => { (event.target as HTMLButtonElement).disabled = true; await applyParsed(parsed); renderParseReport(name, parsed, true); } }, 'Replace profile data with this resume'),
   ));
 }
 
@@ -174,7 +180,7 @@ async function reparse(resume: StoredResume): Promise<void> {
   log.info('resume.reparse', { extension: resume.name.split('.').pop(), size: resume.size });
   try {
     const parsed = await parseFile(resume.name, resume.bytes);
-    applyParsed(parsed);
+    await applyParsed(parsed);
     renderParseReport(resume.name, parsed, true);
   } catch (error) {
     log.error('resume.failed', errorData(error));
@@ -192,7 +198,7 @@ async function ingest(file: File): Promise<void> {
     await store.addResume({ id: crypto.randomUUID(), name: file.name, type: file.type || 'application/octet-stream', size: file.size, bytes, addedAt: Date.now(), isDefault: false });
     await renderResumes();
     const empty = !draft.updatedAt && !Object.keys(draft.fields).length;
-    if (empty) applyParsed(parsed);
+    if (empty) await applyParsed(parsed);
     renderParseReport(file.name, parsed, empty);
   } catch (error) {
     log.error('resume.failed', errorData(error));

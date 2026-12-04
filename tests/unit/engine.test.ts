@@ -4,7 +4,7 @@ import { layoutPage, type PdfItem } from '../../src/parser/layout';
 import { scoreField, isBlocked, phraseScore, repeatIndex } from '../../src/engine/match';
 import { chooseAddress, chooseOption, chooseSkill, savedChoices, searchQueries, skillQueries, splitSkills } from '../../src/engine/options';
 import { buildPlan, findBankAnswer, linkedinUrl, profileGaps } from '../../src/engine/plan';
-import { normalize, readDate, storedDate } from '../../src/engine/text';
+import { keepMonths, normalize, readDate, storedDate } from '../../src/engine/text';
 import { canDraft, needsReview, parseReview } from '../../src/engine/review';
 import { redact } from '../../src/shared/log';
 import type { FieldSignals, PlanRow, Profile, ScannedField } from '../../src/shared/types';
@@ -386,6 +386,19 @@ describe('buildPlan', () => {
     expect(rows[2].reason).toMatch(/current job/);
     expect(profileGaps(yearOnly).map((gap) => gap.key)).toContain('work.months');
     expect(profileGaps(profile).map((gap) => gap.key)).not.toContain('work.months');
+  });
+
+  it('keeps saved months when a new resume gives only years', () => {
+    const job = (company: string, title: string, start: string, end: string) => ({ company, title, start, end });
+    const keep = (fresh: ReturnType<typeof job>[], saved: ReturnType<typeof job>[]) =>
+      keepMonths(fresh, saved, (entry) => entry.company, (entry) => entry.title).map((entry) => [entry.start, entry.end]);
+    const saved = [job('Acme, Inc.', 'Lead', '2021-03', '2023-09'), job('Acme, Inc.', 'Engineer', '2021-01', '2021-03'), job('Globex', 'QA', '2008-01', 'Jan 2015')];
+    // The title can change between resumes, and a year that moved keeps no month.
+    expect(keep([job('Acme', 'Manager', '2021', '2023'), job('Acme', 'Engineer', '2021', '2021'), job('Globex', 'Owner', '2010', '2015')], saved))
+      .toEqual([['2021', '2023-09'], ['2021-01', '2021-03'], ['2010', '2015-01']]);
+    // A month on the new resume wins, a current job stays open, and another employer lends nothing.
+    expect(keep([job('Acme', 'Lead', '2021-05', ''), job('Initech', 'Lead', '2021', '2023')], saved))
+      .toEqual([['2021-05', ''], ['2021', '2023']]);
   });
 
   it('finds answer bank entries by similar wording', () => {
